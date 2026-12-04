@@ -15,6 +15,7 @@ namespace Strata
         public static StrataTerrain Active { get; private set; }
         public static event Action Changed;
         public static string Notice { get; set; } = "";
+        public static string Failure { get; private set; } = "";
         public static bool RecoveryOffered => Active != null && recovery.Contains(Active);
         public static IReadOnlyList<StrataTerrain> Opened => open;
 
@@ -91,12 +92,17 @@ namespace Strata
                 Formats.StrataProfiles.Configure(t);
                 open.Add(t);
                 if (t.HasRecovery) recovery.Add(t);
+                Failure = "";
+                if (t.Held) Debug.LogWarning($"Strata: {t.Name} is locked. " + string.Join(" ", StrataHealth.Problems(t).Select(p => p.text)));
+                StrataHealth.Offer(t);
                 return t;
             }
             catch (Exception ex)
             {
-                Notice = ex.Message;
-                Debug.LogError(ex);
+                Notice = "";
+                Failure = $"{Path.GetFileNameWithoutExtension(dataPath)} could not be opened. {ex.Message}";
+                Debug.LogError(Failure + "\n" + ex);
+                Changed?.Invoke();
                 return null;
             }
         }

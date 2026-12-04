@@ -68,6 +68,8 @@ namespace Strata
         void Update() { if (usage != null && (usage.Flashing || usage.Pending)) Repaint(); }
         void Forget() { filesKnown = sceneKnown = backupsKnown = false; Repaint(); }
         void SessionChanged() { sceneKnown = backupsKnown = false; Repaint(); }
+        System.Collections.Generic.List<StrataProblem> problems;
+        StrataTerrain problemsFor;
         void SceneChanged() { sceneKnown = false; if (tab == 0) Repaint(); }
 
         void Know()
@@ -80,6 +82,7 @@ namespace Strata
                 found = StrataSessions.FindTerrains();
             }
             if (!sceneKnown) { sceneKnown = true; here = t == null ? StrataSessions.TerrainsInScene(found) : new string[0]; }
+            if (!backupsKnown || problemsFor != t) { problemsFor = t; problems = StrataHealth.Problems(t); }
             if (!backupsKnown) { backupsKnown = true; backups = t != null ? StrataTerrain.Backups(t.Name) : new string[0]; }
         }
 
@@ -167,6 +170,7 @@ namespace Strata
             Know();
             scroll = EditorGUILayout.BeginScrollView(scroll);
 
+            if (!string.IsNullOrEmpty(StrataSessions.Failure)) EditorGUILayout.HelpBox(StrataSessions.Failure, MessageType.Error);
             if (!string.IsNullOrEmpty(StrataSessions.Notice) && !StrataSessions.RecoveryOffered) EditorGUILayout.HelpBox(StrataSessions.Notice, MessageType.Info);
             if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.None);
 
@@ -195,6 +199,7 @@ namespace Strata
                         if (GUILayout.Button("Discard them")) Run(() => StrataSessions.DiscardRecovered());
                     }
                 }
+                StrataHealth.Draw(t, problems, Run);
                 if (!t.Connected) EditorGUILayout.HelpBox("Not in the open scene: drag its prefab in, or open its scene.", MessageType.Warning);
                 bool unsaved = t.Unsaved || t.Unbaked;
                 GUILayout.Label(unsaved ? "Unsaved edits" : "Baked and saved", small);
@@ -202,19 +207,20 @@ namespace Strata
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     bool editing = ToolManager.activeToolType == typeof(StrataTool);
-                    GUI.enabled = t.Connected;
+                    GUI.enabled = t.Connected && !t.Held;
                     if (GUILayout.Button(editing ? "Editing" : "Edit", GUILayout.Height(28))) { ToolManager.SetActiveTool<StrataTool>(); SceneView.lastActiveSceneView?.Focus(); }
                     GUI.enabled = unsaved;
                     if (GUILayout.Button(new GUIContent("Bake", "Weld, refresh colliders and save. Also happens before Play and when the scene is saved."), GUILayout.Height(28), GUILayout.Width(70))) Run(() => message = t.Bake());
                     GUI.enabled = true;
                 }
+                using (new EditorGUI.DisabledScope(t.Held))
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button(new GUIContent("Check", "Compare the meshes, mask and paint with the data"))) Run(() => message = t.Check());
                     if (GUILayout.Button(new GUIContent("Rebuild all", "Rebuild every chunk from the data"))) Run(() => { t.RebuildAll(); message = "Rebuilt every chunk."; });
                     if (GUILayout.Button("Close")) Run(() => StrataSessions.CloseAll());
                 }
-                TileSet(t);
+                using (new EditorGUI.DisabledScope(t.Held)) TileSet(t);
                 Backups(t);
             }
         }
@@ -238,7 +244,6 @@ namespace Strata
                     });
                 if (GUILayout.Button(new GUIContent("Edit", "Its materials, in the Materials tab"), EditorStyles.miniButton, GUILayout.Width(40))) { tab = 1; materials.library = lib; materials.Select(null); }
             }
-            StrataMaterialsView.Warn(lib, false);
         }
 
         void Backups(StrataTerrain t)

@@ -20,12 +20,9 @@ namespace Strata
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string tmp = path + ".tmp";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
-            {
-                fs.Write(Header, 0, Header.Length);
-                using (var gz = new GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
-                using (var bw = new BinaryWriter(gz, Encoding.UTF8))
-                    Write(m, bw);
-            }
+            using (var gz = new GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
+            using (var bw = new BinaryWriter(gz, Encoding.UTF8))
+                Write(m, bw);
             //! Validate temp data before replacing terrain; keep the .strata~ backup.
             Load(tmp);
             if (File.Exists(path))
@@ -38,6 +35,15 @@ namespace Strata
         }
 
         public static StrataMap Load(string path)
+        {
+            try { return Read(path); }
+            catch (Exception ex) when (!(ex is FileNotFoundException) && !(ex is DirectoryNotFoundException))
+            {
+                throw new InvalidDataException($"Strata can't read {Path.GetFileName(path)}: {ex.Message} The file was not changed.", ex);
+            }
+        }
+
+        static StrataMap Read(string path)
         {
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read))
             {

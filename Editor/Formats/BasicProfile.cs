@@ -109,11 +109,10 @@ namespace Strata.Formats
         public static void Configure(StrataTerrain t, bool rebuildStairs = false)
         {
             var ts = Ready(TilesOf(t.map));
-            if (!ts) return;
+            if (!ts || t.Held) return;
             var g = t.groundMaterial; var w = t.wallsMaterial;
-            bool healed = Heal(g, GroundShader) | Heal(w, WallsShader);
-            bool old = g && g.GetFloat("_StrataCodes") < 2;
-            if (old || healed || (g && g.GetTexture("_EdgeTable") != ts.edgeTable) || (w && w.GetTexture("_EdgeTable") != ts.edgeTable))
+            bool old = g && g.HasProperty("_StrataCodes") && g.GetFloat("_StrataCodes") < 2;
+            if (old || (g && g.HasProperty("_EdgeTable") && g.GetTexture("_EdgeTable") != ts.edgeTable) || (w && w.HasProperty("_EdgeTable") && w.GetTexture("_EdgeTable") != ts.edgeTable))
             {
                 ts.Apply(g, w);
                 if (g) AssetDatabase.SaveAssetIfDirty(g);
@@ -121,7 +120,7 @@ namespace Strata.Formats
             }
             t.UseStairs(ts.StairStyles(), ts.StairMaterials(), rebuildStairs);
             foreach (var p in StrataPlug.All) p.Configure(t);
-            if (old || healed) t.RebuildAll();
+            if (old) t.RebuildAll();
         }
 
         const string GroundShader = "Strata/TileGround", WallsShader = "Strata/TileWalls";
@@ -131,6 +130,17 @@ namespace Strata.Formats
         static bool Lost(Material m) => m && (!m.shader || m.shader.name == "Hidden/InternalErrorShader");
 
         public const string HealedTag = "StrataHealed";
+
+        public static void UseOwnShaders(StrataTerrain t)
+        {
+            if (t.map.profile != Id) return;
+            bool addOn = StrataHealth.AddOns(t).Count > 0;
+            Heal(t.groundMaterial, GroundShader);
+            Heal(t.wallsMaterial, WallsShader);
+            if (!addOn) return;
+            foreach (var m in new[] { t.groundMaterial, t.wallsMaterial })
+                if (m) { m.SetOverrideTag(HealedTag, "1"); EditorUtility.SetDirty(m); }
+        }
 
         static bool Heal(Material m, string shader)
         {
@@ -151,16 +161,19 @@ namespace Strata.Formats
                 string dir = Path.GetDirectoryName(path).Replace('\\', '/'), name = Path.GetFileNameWithoutExtension(path);
                 var g = AssetDatabase.LoadAssetAtPath<Material>($"{dir}/Materials/{name}_Ground.mat");
                 var w = AssetDatabase.LoadAssetAtPath<Material>($"{dir}/Materials/{name}_Walls.mat");
-                bool lost = Lost(g) || Lost(w);
-                if (!lost && (!g || !IsGround(g.shader) || g.GetFloat("_StrataCodes") >= 2)) continue;
+                if (Lost(g) || Lost(w))
+                {
+                    Debug.LogWarning($"Strata: {name} is missing its shaders and shows pink. Nothing was changed. Open it to see what is missing.");
+                    continue;
+                }
+                if (!g || !IsGround(g.shader) || g.GetFloat("_StrataCodes") >= 2) continue;
                 StrataTerrain t = null;
                 try
                 {
                     t = StrataTerrain.Open(path);
-                    if (t.map.profile != Id) continue;
+                    if (t.map.profile != Id || t.Held) continue;
                     Configure(t);
-                    Debug.Log(lost ? $"Strata: {t.Name} lost its add-on shaders, so it draws with Strata's own for now. Its data is kept, and the add-on brings its look back when it's installed again."
-                        : $"Strata: brought {t.Name} up to date (meshes and mask rebuilt for the new tile sets; its data is unchanged).");
+                    Debug.Log($"Strata: brought {t.Name} up to date (meshes and mask rebuilt for the new tile sets; its data is unchanged).");
                 }
                 catch (Exception ex) { Debug.LogWarning($"Strata: could not bring {path} up to date: {ex.Message}"); }
                 finally { t?.Dispose(); }
@@ -212,6 +225,12 @@ namespace Strata.Formats
                 {
                     t ??= StrataTerrain.Open(path);
                     t.Backup(force: true);
+                    if (t.Held)
+                    {
+                        Debug.LogWarning($"Strata: {t.Name} has something missing and is rebuilt without it, because an item was taken out of its tile set. Its backup has the old data.");
+                        t.Allow();
+                        UseOwnShaders(t);
+                    }
                     Remap(t.map, what, index, edgesLeft);
                     t.map.revision++;
                     t.ResetHistory();

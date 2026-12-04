@@ -65,14 +65,14 @@ namespace Strata
 
         public bool Current => format >= 2;
         public bool Built => Current && groundAlbedo && groundNormal && groundOrm && wallAlbedo && wallNormal && wallOrm && edgeAlbedo && edgeTable
-            && (builtSpace < 0 || builtSpace == (int)QualitySettings.activeColorSpace) && (builtWith ?? "") == StrataPlug.Signature && (builtLost ?? "") == Lost();
+            && (builtSpace < 0 || builtSpace == (int)QualitySettings.activeColorSpace) && (builtWith ?? "") == StrataPlug.SignatureFor(this) && (builtLost ?? "") == Lost();
 
         string Lost()
         {
             var sb = new StringBuilder();
-            for (int k = 0; k < tops.Count; k++) if (Lacks(tops[k])) sb.Append('t').Append(k);
-            for (int k = 0; k < sides.Count; k++) if (Lacks(sides[k])) sb.Append('s').Append(k);
-            for (int k = 0; k < edges.Count; k++) if (LacksEdge(edges[k])) sb.Append('e').Append(k);
+            for (int k = 0; k < tops.Count; k++) if (Lacks(tops[k]) || StrataPlug.Needs(tops[k])) sb.Append('t').Append(k);
+            for (int k = 0; k < sides.Count; k++) if (Lacks(sides[k]) || StrataPlug.Needs(sides[k])) sb.Append('s').Append(k);
+            for (int k = 0; k < edges.Count; k++) if (LacksEdge(edges[k]) || StrataPlug.Needs(edges[k])) sb.Append('e').Append(k);
             for (int k = 0; k < stairs.Count; k++) if (LacksParts(stairs[k])) sb.Append('p').Append(k);
             return sb.ToString();
         }
@@ -225,12 +225,12 @@ namespace Strata
             var eLost = new List<bool> { false };
             int lastTextured = -1;
             for (int k = 0; k < Math.Min(MaxEdges, edges.Count); k++) if (edges[k] && edges[k].EdgeTextured || LacksEdge(edges[k])) lastTextured = k;
-            for (int k = 0; k <= lastTextured; k++) { e.Add(edges[k] && edges[k].EdgeTextured ? edges[k] : null); eLost.Add(LacksEdge(edges[k])); }
+            for (int k = 0; k <= lastTextured; k++) { e.Add(edges[k] && edges[k].EdgeTextured ? edges[k] : null); eLost.Add(LacksEdge(edges[k]) || StrataPlug.Needs(edges[k])); }
             var cache = new Dictionary<(Texture, int), Color32[]>();
-            groundAlbedo = Pack(g, g.Select(Lacks).ToList(), Channel.Albedo, true, Grey, "Ground Albedo", groundAlbedo, sb, cache);
+            groundAlbedo = Pack(g, g.Select(m => Lacks(m) || StrataPlug.Needs(m)).ToList(), Channel.Albedo, true, Grey, "Ground Albedo", groundAlbedo, sb, cache);
             groundNormal = Pack(g, null, Channel.Normal, false, FlatNormal, "Ground Normal", groundNormal, sb, cache);
             groundOrm = Pack(g, null, Channel.Orm, false, PlainOrm, "Ground ORM", groundOrm, sb, cache);
-            wallAlbedo = Pack(w, w.Select(Lacks).ToList(), Channel.Albedo, true, Grey, "Wall Albedo", wallAlbedo, sb, cache);
+            wallAlbedo = Pack(w, w.Select(m => Lacks(m) || StrataPlug.Needs(m)).ToList(), Channel.Albedo, true, Grey, "Wall Albedo", wallAlbedo, sb, cache);
             wallNormal = Pack(w, null, Channel.Normal, false, FlatNormal, "Wall Normal", wallNormal, sb, cache);
             wallOrm = Pack(w, null, Channel.Orm, false, PlainOrm, "Wall ORM", wallOrm, sb, cache);
             edgeAlbedo = Pack(e, eLost, Channel.Albedo, true, Grey, "Edge Albedo", edgeAlbedo, sb, cache);
@@ -238,7 +238,7 @@ namespace Strata
             foreach (var st in stairs) if (st) BuildStair(st);
             buildStamp++;
             builtSpace = (int)QualitySettings.activeColorSpace;
-            builtWith = StrataPlug.Signature;
+            builtWith = StrataPlug.SignatureFor(this);
             builtLost = Lost();
             EditorUtility.SetDirty(this);
             AssetDatabase.SaveAssets();

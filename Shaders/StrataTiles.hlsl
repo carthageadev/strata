@@ -3,6 +3,8 @@
 
 #define ST_TEX 16.0
 
+float stCoarse(float fine, float k) { return (fine + 0.5) / k - 0.5; }
+
 float stHash(float2 p)
 {
     p = frac(p * float2(123.34, 456.21));
@@ -32,7 +34,7 @@ float4 stRim(float along, float row, int style)
     float id = span * 3.0 + k;
     float tone = stHash(float2(id, style == 2 ? 11.3 : 5.1));
     float depth = style == 2 ? 4.0 : 6.0 - step(0.6, stHash(float2(id, 9.7)));
-    if (row >= depth) return float4(tone, 2.0, 0.0, 0.0);
+    if (row > depth - 0.5) return float4(tone, 2.0, 0.0, 0.0);
     float cu = (u + 0.5) / L * 2.0 - 1.0, co = 1.0 - (row + 0.5) / depth * 2.0;
     float kind = u < 0.5 ? 1.0 : 0.0;
     if (style == 3 && row > depth - 1.5 && (u < 1.5 || u > L - 1.5)) kind = 2.0;

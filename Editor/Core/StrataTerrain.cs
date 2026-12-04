@@ -26,6 +26,11 @@ namespace Strata
         public string lastMessage = "";
         long savedRevision;
         StrataMap original;
+        string blocking = "";
+        string AllowKey => "Strata.Allow:" + dataPath;
+        public bool Held => blocking.Length > 0 && SessionState.GetString(AllowKey, "") != blocking;
+        public void Recheck() => blocking = StrataHealth.Blocking(this);
+        public void Allow() => SessionState.SetString(AllowKey, blocking);
         DateTime lastBackup = DateTime.MinValue;
 
         sealed class Chunk
@@ -48,7 +53,7 @@ namespace Strata
         readonly List<(int, int)> nbScratch = new List<(int, int)>();
 
         public bool Unsaved => map.revision != savedRevision || texturesUnsaved;
-        public bool Unbaked => map.revision != map.bakedRevision || (chunks != null && chunks.Any(c => c.unbaked || c.meshDirty || c.stairsDirty));
+        public bool Unbaked => !Held && (map.revision != map.bakedRevision || (chunks != null && chunks.Any(c => c.unbaked || c.meshDirty || c.stairsDirty)));
         public bool Connected => instance;
 
         public static string OriginalPath(string dataPath) => dataPath.Substring(0, dataPath.Length - ".strata".Length) + ".original.strata";
@@ -77,7 +82,7 @@ namespace Strata
         {
             var map = StrataIO.Load(dataPath);
             var t = new StrataTerrain(dataPath, map);
-            try { t.Bind(); t.wallShape = StrataPlug.ShapeFor(t); }
+            try { t.Bind(); t.wallShape = StrataPlug.ShapeFor(t); t.Recheck(); }
             catch { t.Dispose(); throw; }
             return t;
         }
@@ -343,6 +348,7 @@ namespace Strata
 
         public void UseStairs(StairStyle[] styles, Material[] materials, bool rebuild)
         {
+            if (Held) return;
             stairStyles = styles;
             int slots = StairStyle.Slots(styles);
             var mats = new Material[slots];
@@ -362,7 +368,7 @@ namespace Strata
 
         public void Remesh()
         {
-            if (chunks == null) return;
+            if (chunks == null || Held) return;
             foreach (var ch in chunks) ch.meshDirty = true;
             maskDirty = new RectInt(0, 0, map.w, map.h);
             map.revision++;
@@ -424,7 +430,7 @@ namespace Strata
 
         public void Flush()
         {
-            if (chunks == null) return;
+            if (chunks == null || Held) return;
             foreach (var ch in chunks)
             {
                 if (ch.meshDirty) { BuildChunk(ch, weld: false); EditorUtility.SetDirty(ch.ground); EditorUtility.SetDirty(ch.walls); }
@@ -461,6 +467,7 @@ namespace Strata
         // TODO bake the chunks near the camera first, big maps take forever
         public string Bake(bool backup = true)
         {
+            if (Held) return lastMessage = $"{Name} was not baked: something it needs is missing.";
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Flush();
             int rebuilt = 0;
@@ -504,6 +511,7 @@ namespace Strata
         // TODO save write all 3 splat textures every time, only write the ones that changed
         public void Save(bool backup = true)
         {
+            if (Held) return;
             if (backup) Backup(force: false);
             StrataIO.Save(map, dataPath);
             savedRevision = map.revision;
@@ -565,6 +573,7 @@ namespace Strata
         //! slow on purpose, only call it when the tile set change
         public void RebuildAll()
         {
+            if (Held) return;
             foreach (var ch in chunks) { ch.meshDirty = true; ch.stairsDirty = true; }
             maskDirty = new RectInt(0, 0, map.w, map.h);
             paintDirty = new RectInt(0, 0, map.splatW, map.splatH);
@@ -637,6 +646,7 @@ namespace Strata
 
         public void Restore(string backupFile)
         {
+            if (Held) throw new InvalidOperationException($"{Name} is locked because something it needs is missing. Choose Edit anyway first.");
             Backup(force: true);
             var m = StrataIO.Load(backupFile);
             if (m.w != map.w || m.h != map.h || m.bakeChunk != map.bakeChunk) throw new InvalidOperationException("Strata: that backup has a different grid; restore it by copying it over the .strata file and rebuilding.");
@@ -666,6 +676,7 @@ namespace Strata
 
         public void Recover()
         {
+            if (Held) throw new InvalidOperationException($"{Name} is locked because something it needs is missing. Choose Edit anyway first.");
             var m = StrataIO.Load(RecoveryPath);
             if (m.w != map.w || m.h != map.h) throw new InvalidOperationException("Strata: the recovered terrain does not match this one.");
             m.name = map.name;
@@ -677,6 +688,7 @@ namespace Strata
 
         public void AdoptRecovery()
         {
+            if (Held) return;
             var m = StrataIO.Load(RecoveryPath);
             if (m.w != map.w || m.h != map.h) return;
             m.name = map.name;

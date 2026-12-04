@@ -31,7 +31,15 @@ namespace Strata
 
         public static bool OwnsShader(Shader s) => s && All.Any(p => p.Owns(s));
 
-        public static string Signature => string.Join("|", All.Select(p => p.Key ?? p.GetType().FullName));
+        public static string SignatureFor(StrataTileSet ts) => string.Join("|", All.Where(p => p.Shapes(ts)).Select(p => p.Key ?? p.GetType().FullName));
+
+        public static bool Needs(StrataMaterial m)
+        {
+            if (!m || m.extras == null) return false;
+            foreach (var e in m.extras)
+                if (!string.IsNullOrEmpty(e.key) && !All.Any(p => p.Key == e.key)) return true;
+            return false;
+        }
 
         public static List<string> Absent(StrataTileSet ts)
         {
@@ -46,6 +54,7 @@ namespace Strata
         }
 
         public virtual string Key => null;
+        public virtual bool Shapes(StrataTileSet ts) => true;
 
         public virtual bool MultiTerrain => false;
         public virtual void Joined(StrataTerrain t) { }

@@ -13,6 +13,7 @@ Shader "Strata/TileGround"
         [NoScaleOffset] _EdgeAlbedo ("Edge Albedo (array)", 2DArray) = "" {}
         [NoScaleOffset] _EdgeTable ("Edge Table", 2D) = "black" {}
         [HideInInspector] _StrataCodes ("Code Format", Float) = 0
+        [HideInInspector] _TexelsPerMetre ("Texels per Metre", Float) = 16
         _World ("Paint Rect (x0, z0, w, h)", Vector) = (-32, -32, 64, 64)
         _Grid ("Grid Rect (x0, z0, w, h)", Vector) = (-32, -32, 64, 64)
         _Prio0 ("Priority 0-3", Vector) = (0, 0, 0, 0)
@@ -48,7 +49,7 @@ Shader "Strata/TileGround"
         CBUFFER_START(UnityPerMaterial)
             float4 _World, _Grid;
             float4 _Prio0, _Prio1, _Prio2, _Class0, _Class1, _Class2, _Wob0, _Wob1, _Wob2, _Rag0, _Rag1, _Rag2;
-            float _Macro, _Brightness, _SlopeLayer, _StrataCodes;
+            float _Macro, _Brightness, _SlopeLayer, _StrataCodes, _TexelsPerMetre;
             half4 _TurfLip, _CopingDark, _CopingLight, _StonesDark, _StonesLight;
         CBUFFER_END
 
@@ -102,7 +103,8 @@ Shader "Strata/TileGround"
             float Wob(int k) { return Tab(_Wob0, _Wob1, _Wob2, k); }
             float Rag(int k) { return Tab(_Rag0, _Rag1, _Rag2, k); }
 
-            float TopGrid(int k) { float g = LOAD_TEXTURE2D(_EdgeTable, int2(k, 4)).r; return g > 0.5 ? min(g, ST_TEX) : ST_TEX; }
+            float TPM() { return _TexelsPerMetre > 0.5 ? _TexelsPerMetre : ST_TEX; }
+            float TopGrid(int k) { float g = LOAD_TEXTURE2D(_EdgeTable, int2(k, 4)).r; return g > 0.5 ? min(g, TPM()) : TPM(); }
 
             void Strongest(float2 p, out int a, out int b, out float wa, out float wb)
             {
@@ -125,9 +127,10 @@ Shader "Strata/TileGround"
                 int a, b; float wa, wb;
                 Strongest(p, a, b, wa, wb);
                 float G = min(TopGrid(a), TopGrid(b));
-                if (G < ST_TEX) { p = (floor(p * G) + 0.5) / G; Strongest(p, a, b, wa, wb); }
+                if (G < TPM()) { p = (floor(p * G) + 0.5) / G; Strongest(p, a, b, wa, wb); }
                 float2 q = floor(p * G);
-                float amp = 0.5 * (Wob(a) + Wob(b)), rg = 0.5 * (Rag(a) + Rag(b));
+                bool straight = Wob(a) < 0.0 || Wob(b) < 0.0;
+                float amp = straight ? 0.0 : 0.5 * (Wob(a) + Wob(b)), rg = straight ? 0.0 : 0.5 * (Rag(a) + Rag(b));
                 float n = (stVN(q * 0.22 + (float)a * 7.13) - stVN(q * 0.22 + (float)b * 7.13)) * amp;
                 n += (stHash(q + (float)(a * 13 + b)) - 0.5) * rg;
                 return (wa - wb + n > 0.0) ? a : b;
@@ -152,9 +155,9 @@ Shader "Strata/TileGround"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float3 Nw = normalize(ST_ToGrid(i.normalWS));
                 float2 wp = float2(i.positionWS.x, -i.positionWS.z);
-                float2 tix = floor(wp * ST_TEX);
-                float2 tcc = (tix + 0.5) / ST_TEX;
-                float dT = 1.0 / ST_TEX;
+                float TD = TPM(), K = TD / ST_TEX;
+                float2 tix = floor(wp * TD);
+                float2 tcc = (tix + 0.5) / TD;
                 int lay = LayerAt(tcc);
                 if (Nw.y < 0.78 && _SlopeLayer >= 0) lay = (int)_SlopeLayer;
                 float Gl = TopGrid(lay), dG = 1.0 / Gl;
@@ -162,7 +165,7 @@ Shader "Strata/TileGround"
                 int lN = LayerAt(pc + float2(0.0, -dG)), lS = LayerAt(pc + float2(0.0, dG));
                 int lE = LayerAt(pc + float2(dG, 0.0)), lW = LayerAt(pc + float2(-dG, 0.0));
                 float2 fuv = float2(tix.x + 0.5, -tix.y - 0.5) / 256.0;
-                float2 gx = float2(ddx(wp.x), -ddx(wp.y)) / 16.0, gy = float2(ddy(wp.x), -ddy(wp.y)) / 16.0;
+                float2 gx = float2(ddx(wp.x), -ddx(wp.y)) * (TD / 256.0), gy = float2(ddy(wp.x), -ddy(wp.y)) * (TD / 256.0);
                 float4 alb = SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundAlbedo, sampler_GroundAlbedo, fuv, lay, gx, gy);
                 float4 nrm = SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundNormal, sampler_GroundAlbedo, fuv, lay, gx, gy);
                 float4 tO = SAMPLE_TEXTURE2D_ARRAY_GRAD(_GroundORM, sampler_GroundAlbedo, fuv, lay, gx, gy);
@@ -188,8 +191,8 @@ Shader "Strata/TileGround"
                 //! Ledge RG store drop/rise bits; B packs N/E edges, A packs S/W edges.
                 float4 mk = LOAD_TEXTURE2D(_Mask, cell) * 255.0 + 0.5;
                 int drop = (int)mk.r, rise = (int)mk.g, rimsNE = (int)mk.b, rimsSW = (int)mk.a;
-                float2 lt = tix - floor(wp) * ST_TEX;
-                float dN = lt.y, dS = ST_TEX - 1.0 - lt.y, dW = lt.x, dE = ST_TEX - 1.0 - lt.x;
+                float2 lt = tix - floor(wp) * TD;
+                float dN = stCoarse(lt.y, K), dS = stCoarse(TD - 1.0 - lt.y, K), dW = stCoarse(lt.x, K), dE = stCoarse(TD - 1.0 - lt.x, K);
                 float rimD = 99.0; int rimSide = -1;
                 if ((drop & 1) != 0 && dN < rimD) { rimD = dN; rimSide = 0; }
                 if ((drop & 2) != 0 && dE < rimD) { rimD = dE; rimSide = 1; }
@@ -207,14 +210,14 @@ Shader "Strata/TileGround"
                     bool eTex = eP.g > 0.5;
                     float3 eDark = LOAD_TEXTURE2D(_EdgeTable, int2(edge, 1)).rgb, eLight = LOAD_TEXTURE2D(_EdgeTable, int2(edge, 2)).rgb;
                     float3 eCol = eTex ? SAMPLE_TEXTURE2D_ARRAY_GRAD(_EdgeAlbedo, sampler_GroundAlbedo, fuv, edge, gx, gy).rgb : eLight;
-                    float along = (rimSide == 0 || rimSide == 2) ? tix.x : tix.y;
+                    float along = stCoarse((rimSide == 0 || rimSide == 2) ? tix.x : tix.y, K);
                     bool corner2 = ((drop & 1) != 0 || (drop & 4) != 0) && ((drop & 2) != 0 || (drop & 8) != 0);
                     if (style >= 2)
                     {
                         float4 r = stRim(along, rimD, style);
                         float dA = (drop & 1) != 0 ? dN : ((drop & 4) != 0 ? dS : 99.0), dB = (drop & 2) != 0 ? dE : ((drop & 8) != 0 ? dW : 99.0);
                         float depth = style == 2 ? 4.0 : 6.0;
-                        if (corner2 && dA < depth && dB < depth)
+                        if (corner2 && dA < depth - 0.5 && dB < depth - 0.5)
                         {
                             float cA = 1.0 - (dA + 0.5) / depth * 2.0, cB = 1.0 - (dB + 0.5) / depth * 2.0;
                             r = float4(stHash(tix * 0.01 + 3.3), (dA > depth - 1.5 && dB > depth - 1.5 && style == 3) ? 2.0 : 0.0, 0.0, 0.0);
@@ -229,8 +232,8 @@ Shader "Strata/TileGround"
                             nrm = float4(normalize(float3(en, 1.0)) * 0.5 + 0.5, 0.85);
                         }
                         else if (r.y > 1.5 && rimD < depth + 0.5) col *= 0.5;
-                        else if (rimD < depth + 1.0) col *= 0.55;
-                        else if (rimD < depth + 2.0) col *= 0.82;
+                        else if (rimD < depth + 0.5) col *= 0.55;
+                        else if (rimD < depth + 1.5) col *= 0.82;
                     }
                     else if (style == 1)
                     {
@@ -255,7 +258,7 @@ Shader "Strata/TileGround"
                 if ((rise & 32) != 0 && (rise & 6) == 0) aoD = min(aoD, max(dS, dE));
                 if ((rise & 64) != 0 && (rise & 12) == 0) aoD = min(aoD, max(dS, dW));
                 if ((rise & 128) != 0 && (rise & 9) == 0) aoD = min(aoD, max(dN, dW));
-                if (aoD < 6.0) col *= aoD < 1.0 ? 0.5 : (aoD < 2.0 ? 0.62 : (aoD < 3.0 ? 0.74 : (aoD < 4.5 ? 0.85 : 0.93)));
+                if (aoD < 5.5) col *= aoD < 0.5 ? 0.5 : (aoD < 1.5 ? 0.62 : (aoD < 2.5 ? 0.74 : (aoD < 4.5 ? 0.85 : 0.93)));
 
                 float mv = SAMPLE_TEXTURE2D(_NoiseMap, sampler_NoiseMap, wp * 0.012).b;
                 col *= lerp(float3(1, 1, 1), lerp(float3(0.9, 0.95, 0.92), float3(1.08, 1.04, 0.96), mv), _Macro);

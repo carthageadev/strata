@@ -20,6 +20,8 @@ namespace Strata
         StrataTerrain builtTerrain;
         int builtStamp = -1;
         string builtShape = "";
+        bool builtHeld;
+        string builtFailure = "";
 
         static string Shape() => $"{StrataSettings.ApplyHeight}{StrataSettings.ApplyTop}{StrataSettings.ApplySides}{StrataSettings.StairType}";
 
@@ -64,7 +66,7 @@ namespace Strata
         {
             if (root == null) return;
             var a = StrataSessions.Active;
-            if (builtFor != StrataSettings.Brush || builtTerrain != a || builtShape != Shape() || (a != null && builtStamp != Formats.StrataProfiles.Stamp(a))) Build();
+            if (builtFor != StrataSettings.Brush || builtTerrain != a || builtShape != Shape() || builtHeld != (a != null && a.Held) || builtFailure != StrataSessions.Failure || (a != null && builtStamp != Formats.StrataProfiles.Stamp(a))) Build();
             else Refresh();
         }
 
@@ -78,6 +80,15 @@ namespace Strata
             var t = builtTerrain = StrataSessions.Active;
             builtStamp = t != null ? Formats.StrataProfiles.Stamp(t) : -1;
             builtShape = Shape();
+            builtHeld = t != null && t.Held;
+            builtFailure = StrataSessions.Failure;
+            if (!string.IsNullOrEmpty(builtFailure)) root.Add(StrataHealth.Label(new Color(0.72f, 0.16f, 0.14f), "CAN'T OPEN", builtFailure));
+            if (t != null && t.Held)
+            {
+                root.Add(StrataHealth.Banner(t));
+                root.schedule.Execute(KeepInside);
+                return;
+            }
             if (t == null || !t.Connected)
             {
                 root.Add(Note(t == null ? "No terrain here." : "This terrain is not in the open scene."));
@@ -90,6 +101,7 @@ namespace Strata
                 return;
             }
             root.Add(BrushBar());
+            root.Add(StrataHealth.Banner(t));
             var scroller = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             scroller.style.flexShrink = 1;
             scroller.style.marginTop = 6;

@@ -77,6 +77,7 @@ namespace Strata
             if (EditorApplication.isPlayingOrWillChangePlaymode) { if (e.type == EventType.Repaint) Note("Paused in Play mode"); return; }
             if (e.type == EventType.Layout) HandleUtility.AddDefaultControl(id);
             if (t == null || !t.Connected) t = StrataSessions.Opened.First(o => o.Connected);
+            if (t.Held) { if (e.type == EventType.Repaint) Note(t.Name + " is locked: see the Strata panel"); return; }
 
             Keys(e, t);
             if (e.type == EventType.MouseMove || e.type == EventType.MouseDrag || e.type == EventType.MouseDown)
@@ -92,6 +93,7 @@ namespace Strata
             }
             if (HasHover && HoverTerrain != null && HoverTerrain.Connected) t = HoverTerrain;
 
+            if (t.Held) return;
             bool navigating = e.alt || e.button != 0;
             switch (e.type)
             {
