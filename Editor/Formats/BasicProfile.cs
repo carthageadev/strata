@@ -331,7 +331,7 @@ namespace Strata.Formats
             SceneView.RepaintAll();
         }
 
-        public static string CreateTerrain(string name, string folder, int w, int h, StrataTileSet tiles, Action<string, float> progress = null)
+        public static string CreateTerrain(string name, string folder, int w, int h, StrataTileSet tiles, Action<string, float> progress = null, int? x0 = null, int? z0 = null, float level = 0f)
         {
             if (!tiles) throw new InvalidOperationException("Pick a tile set for the new terrain.");
             if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidOperationException("Give the terrain a name that can be a file name.");
@@ -341,7 +341,7 @@ namespace Strata.Formats
             Ready(tiles);
             int first = Math.Max(0, tiles.tops.FindIndex(x => x));
 
-            var map = StrataMap.Create(name, w, h, -(w / 2), -(h / 2), 0f, (byte)first);
+            var map = StrataMap.Create(name, w, h, x0 ?? -(w / 2), z0 ?? -(h / 2), level, (byte)first);
             map.profile = Id;
             map.tileSet = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(tiles));
             map.bakeChunk = 64;

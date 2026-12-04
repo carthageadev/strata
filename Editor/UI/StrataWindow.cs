@@ -14,7 +14,7 @@ namespace Strata
         string message = "";
         //! keep these NonSerialized!! unity keeps the window fields after recompile so the old styles came back
         //! and the title was black on the dark skin
-        [NonSerialized] GUIStyle small, box, dropTitle, dropText;
+        [NonSerialized] GUIStyle small, box, dropTitle, dropText, iconStyle;
         [NonSerialized] bool stylesPro;
         [NonSerialized] string[] found, here, backups;
         [NonSerialized] bool filesKnown, sceneKnown, backupsKnown;
@@ -24,11 +24,23 @@ namespace Strata
         StrataUsage usage;
 
         [MenuItem("Tools/Strata/Terrain Editor", priority = 0)]
-        public static void ShowWindow()
+        public static void ShowWindow() => Docked();
+
+        static StrataWindow Docked()
         {
-            var w = GetWindow<StrataWindow>();
+            var w = GetWindow<StrataWindow>(typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.InspectorWindow"));
             w.minSize = new Vector2(330, 300);
             w.Show();
+            return w;
+        }
+
+        [MenuItem("Tools/Strata/Terrain Manager", priority = 2)]
+        public static void ShowManager()
+        {
+            var w = Docked();
+            w.tab = 2;
+            w.manager.Forget();
+            w.Repaint();
         }
 
         [MenuItem("Tools/Strata/Materials", priority = 3)]
@@ -36,8 +48,7 @@ namespace Strata
 
         public static void ShowMaterials(StrataTileSet ts)
         {
-            var w = GetWindow<StrataWindow>();
-            w.minSize = new Vector2(330, 300);
+            var w = Docked();
             w.tab = 1;
             w.materials.library = ts ? ts : StrataProfiles.Library(StrataSessions.Active) ?? BasicProfile.DefaultTiles();
             w.materials.Select(null);
@@ -64,13 +75,14 @@ namespace Strata
             materials.Dispose();
         }
 
-        void OnFocus() => Forget();
-        void Update() { if (usage != null && (usage.Flashing || usage.Pending)) Repaint(); }
+        void OnFocus() { manager.Forget(); Forget(); }
+        void Update() { wantsMouseMove = tab == 2; if (usage != null && (usage.Flashing || usage.Pending)) Repaint(); }
         void Forget() { filesKnown = sceneKnown = backupsKnown = false; Repaint(); }
-        void SessionChanged() { sceneKnown = backupsKnown = false; Repaint(); }
+        void SessionChanged() { sceneKnown = backupsKnown = false; manager.Forget(); Repaint(); }
+        readonly StrataManagerView manager = new StrataManagerView();
         System.Collections.Generic.List<StrataProblem> problems;
         StrataTerrain problemsFor;
-        void SceneChanged() { sceneKnown = false; if (tab == 0) Repaint(); }
+        void SceneChanged() { sceneKnown = false; manager.Forget(); wantsMouseMove = tab == 2; if (tab != 1) Repaint(); }
 
         void Know()
         {
@@ -96,14 +108,38 @@ namespace Strata
             dropText = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
         }
 
+        void Pages()
+        {
+            var pages = new System.Collections.Generic.List<(int id, string text, Texture2D icon)>
+            {
+                (0, "Terrain", StrataIcons.Level), (1, "Materials", StrataIcons.Materials),
+            };
+            var content = pages.Select(p => new GUIContent(" " + p.text, p.icon)).ToArray();
+            int shown = tab == 2 ? -1 : Mathf.Max(0, pages.FindIndex(p => p.id == tab));
+            var icons = EditorGUIUtility.GetIconSize();
+            EditorGUIUtility.SetIconSize(new Vector2(14f, 14f));
+            int picked = GUILayout.Toolbar(shown, content, GUILayout.Height(28));
+            EditorGUIUtility.SetIconSize(icons);
+            if (picked != shown) { tab = pages[picked].id; manager.Forget(); GUI.FocusControl(null); }
+        }
+
+        bool IconButton(Texture2D image, string tip, bool on)
+        {
+            if (iconStyle == null) iconStyle = new GUIStyle(EditorStyles.iconButton) { fixedWidth = 0, fixedHeight = 0, alignment = TextAnchor.MiddleCenter, imagePosition = ImagePosition.ImageOnly };
+            var r = GUILayoutUtility.GetRect(24f, 28f, GUILayout.Width(24f));
+            if (on) EditorGUI.DrawRect(new Rect(r.x + 4f, r.yMax - 3f, r.width - 8f, 2f), new Color(0.95f, 0.72f, 0.3f));
+            return GUI.Button(r, new GUIContent(image, tip), iconStyle);
+        }
+
         void OnGUI()
         {
             Styles();
             GUILayout.Space(6);
             using (new EditorGUILayout.HorizontalScope())
             {
-                tab = GUILayout.Toolbar(tab, new[] { "Terrain", "Materials" });
-                if (GUILayout.Button(new GUIContent(StrataIcons.Gear, "Preferences"), EditorStyles.iconButton, GUILayout.Width(20), GUILayout.Height(20))) SettingsService.OpenUserPreferences(StrataPreferences.Path);
+                Pages();
+                if (IconButton(StrataIcons.Manager, "Terrain manager", tab == 2)) { tab = tab == 2 ? 0 : 2; manager.Forget(); GUI.FocusControl(null); }
+                if (IconButton(StrataIcons.Gear, "Preferences", false)) SettingsService.OpenUserPreferences(StrataPreferences.Path);
             }
             GUILayout.Space(6);
 
@@ -113,8 +149,10 @@ namespace Strata
                 materials.Draw(position.width, position.height);
                 materialsLibrary = materials.library;
             }
+            else if (tab == 2) manager.Draw(position.width, position.height, Run);
             else TerrainTab();
-            usage.Draw();
+            if (tab == 2 && Event.current.type == EventType.MouseMove) Repaint();
+            if (tab != 2) usage.Draw();
             Dropping();
         }
 
