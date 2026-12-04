@@ -23,6 +23,8 @@ namespace Strata
             set => Set("Brush", (int)value);
         }
 
+        public static string Extra { get => EditorPrefs.GetString("Strata.Extra", ""); set => EditorPrefs.SetString("Strata.Extra", value ?? ""); }
+
         public static bool ApplyHeight { get => B("ApplyHeight", true); set => Set("ApplyHeight", value); }
         public static bool ApplyTop { get => B("ApplyTop", false); set => Set("ApplyTop", value); }
         public static bool ApplySides { get => B("ApplySides", true); set => Set("ApplySides", value); }

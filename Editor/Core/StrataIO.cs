@@ -20,9 +20,12 @@ namespace Strata
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string tmp = path + ".tmp";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
-            using (var gz = new GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
-            using (var bw = new BinaryWriter(gz, Encoding.UTF8))
-                Write(m, bw);
+            {
+                fs.Write(Header, 0, Header.Length);
+                using (var gz = new GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
+                using (var bw = new BinaryWriter(gz, Encoding.UTF8))
+                    Write(m, bw);
+            }
             //! Validate temp data before replacing terrain; keep the .strata~ backup.
             Load(tmp);
             if (File.Exists(path))

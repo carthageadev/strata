@@ -3,12 +3,34 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Strata
 {
     public abstract class StrataPlug
     {
         static StrataPlug[] all;
+
+        static IStrataTab[] tabs;
+
+        public static IReadOnlyList<IStrataTab> Tabs => tabs ??= All.SelectMany(p => p.ExtraTabs).ToArray();
+
+        public static IStrataTab TabFor(string id)
+        {
+            foreach (var t in Tabs) if (t.Id == id) return t;
+            return null;
+        }
+
+        static IStrataBrush[] brushes;
+
+        public static IReadOnlyList<IStrataBrush> Brushes => brushes ??= All.SelectMany(p => p.ExtraBrushes).ToArray();
+
+        public static IStrataBrush BrushFor(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (var b in Brushes) if (b.Id == id) return b;
+            return null;
+        }
 
         public static StrataPlug[] All => all ??= TypeCache.GetTypesDerivedFrom<StrataPlug>()
             .Where(t => !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) != null)
@@ -56,6 +78,10 @@ namespace Strata
         public virtual string Key => null;
         public virtual bool Shapes(StrataTileSet ts) => true;
 
+        public virtual IEnumerable<IStrataBrush> ExtraBrushes => Enumerable.Empty<IStrataBrush>();
+        public virtual IEnumerable<IStrataTab> ExtraTabs => Enumerable.Empty<IStrataTab>();
+
+        public virtual bool ShipsCore => false;
         public virtual bool MultiTerrain => false;
         public virtual void Joined(StrataTerrain t) { }
         public virtual void Rearranged() { }
@@ -74,6 +100,25 @@ namespace Strata
         public virtual void MaterialHeader(StrataMaterial m, SerializedObject so) { }
         public virtual bool StraightBorders(StrataMaterial m, SerializedObject so) => false;
         public virtual void MaterialSettings(StrataMaterial m, SerializedObject so, StrataTileSet library, bool all) { }
+    }
+
+    public interface IStrataTab
+    {
+        string Id { get; }
+        string Label { get; }
+        void Draw(float width, float height);
+    }
+
+    public interface IStrataBrush
+    {
+        string Id { get; }
+        string Label { get; }
+        string Tooltip { get; }
+        Texture2D Icon { get; }
+        VisualElement Panel(Action rebuild);
+        void SceneGUI(SceneView view);
+        void Activated();
+        void Deactivated();
     }
 
     public interface IStrataWallShape

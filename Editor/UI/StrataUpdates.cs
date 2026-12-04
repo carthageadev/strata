@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEditor.PackageManager;
@@ -14,6 +15,8 @@ namespace Strata
         const string Repo = "carthageadev/strata";
         const string Off = "Strata.UpdatesOff", Asked = "Strata.UpdateAsked";
 
+        static bool FromAddOn => StrataPlug.All.Any(p => p.ShipsCore);
+
         public static bool Enabled { get => !EditorPrefs.GetBool(Off, false); set => EditorPrefs.SetBool(Off, !value); }
 
         [SettingsProvider]
@@ -23,6 +26,7 @@ namespace Strata
             guiHandler = _ =>
             {
                 GUILayout.Space(10);
+                if (FromAddOn) { GUILayout.Label("Updates come with your add-on.", EditorStyles.miniLabel); return; }
                 Enabled = EditorGUILayout.Toggle(new GUIContent("Check for updates on start", "Once per session, asks before updating"), Enabled);
                 GUILayout.Space(6);
                 using (new EditorGUILayout.HorizontalScope())
@@ -57,6 +61,7 @@ namespace Strata
 
         public static void Check(bool byHand)
         {
+            if (FromAddOn) return;
             var req = UnityWebRequest.Get($"https://api.github.com/repos/{Repo}/releases/latest");
             req.SetRequestHeader("User-Agent", "Strata");
             req.timeout = 15;

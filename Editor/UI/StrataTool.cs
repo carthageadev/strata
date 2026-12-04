@@ -45,6 +45,8 @@ namespace Strata
         [MenuItem("Tools/Strata/Edit Terrain", priority = 1)]
         static void Activate()
         {
+            StrataPlug.BrushFor(StrataSettings.Extra)?.Deactivated();
+            StrataSettings.Extra = "";
             StrataSessions.OpenForScene();
             ToolManager.SetActiveTool<StrataTool>();
         }
@@ -52,11 +54,14 @@ namespace Strata
         public override void OnActivated()
         {
             StrataSessions.OpenForScene();
+            StrataPlug.BrushFor(StrataSettings.Extra)?.Activated();
+            StrataSessions.Raise();
             SceneView.RepaintAll();
         }
 
         public override void OnWillBeDeactivated()
         {
+            StrataPlug.BrushFor(StrataSettings.Extra)?.Deactivated();
             EndStroke();
             dragging = false;
             anchor = null;
@@ -66,6 +71,12 @@ namespace Strata
         public override void OnToolGUI(EditorWindow window)
         {
             if (!(window is SceneView)) return;
+            var extra = StrataPlug.BrushFor(StrataSettings.Extra);
+            if (extra != null)
+            {
+                if (!EditorApplication.isPlayingOrWillChangePlaymode) extra.SceneGUI((SceneView)window);
+                return;
+            }
             var e = Event.current;
             int id = GUIUtility.GetControlID(FocusType.Passive);
             var t = StrataSessions.Active;

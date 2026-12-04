@@ -22,6 +22,7 @@ namespace Strata
         string builtShape = "";
         bool builtHeld;
         string builtFailure = "";
+        string builtExtra = "";
 
         static string Shape() => $"{StrataSettings.ApplyHeight}{StrataSettings.ApplyTop}{StrataSettings.ApplySides}{StrataSettings.StairType}";
 
@@ -66,7 +67,7 @@ namespace Strata
         {
             if (root == null) return;
             var a = StrataSessions.Active;
-            if (builtFor != StrataSettings.Brush || builtTerrain != a || builtShape != Shape() || builtHeld != (a != null && a.Held) || builtFailure != StrataSessions.Failure || (a != null && builtStamp != Formats.StrataProfiles.Stamp(a))) Build();
+            if (builtFor != StrataSettings.Brush || builtExtra != StrataSettings.Extra || builtTerrain != a || builtShape != Shape() || builtHeld != (a != null && a.Held) || builtFailure != StrataSessions.Failure || (a != null && builtStamp != Formats.StrataProfiles.Stamp(a))) Build();
             else Refresh();
         }
 
@@ -82,6 +83,19 @@ namespace Strata
             builtShape = Shape();
             builtHeld = t != null && t.Held;
             builtFailure = StrataSessions.Failure;
+            var extra = StrataPlug.BrushFor(StrataSettings.Extra);
+            builtExtra = StrataSettings.Extra;
+            if (extra != null)
+            {
+                root.Add(BrushBar());
+                var host = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+                host.style.flexShrink = 1;
+                host.style.marginTop = 6;
+                host.contentContainer.Add(extra.Panel(Build));
+                root.Add(host);
+                root.schedule.Execute(KeepInside);
+                return;
+            }
             if (!string.IsNullOrEmpty(builtFailure)) root.Add(StrataHealth.Label(new Color(0.72f, 0.16f, 0.14f), "CAN'T OPEN", builtFailure));
             if (t != null && t.Held)
             {
@@ -176,11 +190,19 @@ namespace Strata
         {
             var bar = Row();
             bar.style.justifyContent = Justify.SpaceBetween;
+            var extras = StrataPlug.Brushes.ToList();
+            var active = StrataPlug.BrushFor(StrataSettings.Extra);
+            int width = extras.Count > 0 ? 34 : 38;
             foreach (StrataBrush b in Enum.GetValues(typeof(StrataBrush)))
             {
                 if (b == StrataBrush.Sides) continue;
-                var btn = new Button(() => { StrataSettings.Brush = b; StrataTool.Selection = null; Build(); SceneView.RepaintAll(); }) { tooltip = Tooltip(b) };
-                btn.style.width = 38; btn.style.height = 38;
+                var btn = new Button(() =>
+                {
+                    StrataPlug.BrushFor(StrataSettings.Extra)?.Deactivated();
+                    StrataSettings.Extra = "";
+                    StrataSettings.Brush = b; StrataTool.Selection = null; Build(); SceneView.RepaintAll();
+                }) { tooltip = Tooltip(b) };
+                btn.style.width = width; btn.style.height = 38;
                 btn.style.flexDirection = FlexDirection.Column; btn.style.alignItems = Align.Center; btn.style.justifyContent = Justify.Center;
                 btn.style.paddingLeft = btn.style.paddingRight = 0; btn.style.marginLeft = btn.style.marginRight = 1;
                 var img = new Image { image = StrataIcons.For(b), scaleMode = ScaleMode.ScaleToFit };
@@ -188,7 +210,28 @@ namespace Strata
                 btn.Add(img);
                 var lbl = new Label(b.ToString()); lbl.style.fontSize = 8; lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 btn.Add(lbl);
-                if (b == StrataSettings.Brush) { btn.style.backgroundColor = new Color(Accent.r, Accent.g, Accent.b, 0.35f); btn.style.borderBottomColor = Accent; btn.style.borderBottomWidth = 2; }
+                if (active == null && b == StrataSettings.Brush) { btn.style.backgroundColor = new Color(Accent.r, Accent.g, Accent.b, 0.35f); btn.style.borderBottomColor = Accent; btn.style.borderBottomWidth = 2; }
+                bar.Add(btn);
+            }
+            foreach (var x in extras)
+            {
+                var brush = x;
+                var btn = new Button(() =>
+                {
+                    StrataPlug.BrushFor(StrataSettings.Extra)?.Deactivated();
+                    StrataSettings.Extra = brush.Id;
+                    brush.Activated();
+                    StrataTool.Selection = null; Build(); SceneView.RepaintAll();
+                }) { tooltip = brush.Tooltip };
+                btn.style.width = width; btn.style.height = 38;
+                btn.style.flexDirection = FlexDirection.Column; btn.style.alignItems = Align.Center; btn.style.justifyContent = Justify.Center;
+                btn.style.paddingLeft = btn.style.paddingRight = 0; btn.style.marginLeft = btn.style.marginRight = 1;
+                var img = new Image { image = brush.Icon, scaleMode = ScaleMode.ScaleToFit };
+                img.style.width = 16; img.style.height = 16;
+                btn.Add(img);
+                var lbl = new Label(brush.Label); lbl.style.fontSize = 8; lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                btn.Add(lbl);
+                if (active != null && active.Id == brush.Id) { btn.style.backgroundColor = new Color(Accent.r, Accent.g, Accent.b, 0.35f); btn.style.borderBottomColor = Accent; btn.style.borderBottomWidth = 2; }
                 bar.Add(btn);
             }
             return bar;

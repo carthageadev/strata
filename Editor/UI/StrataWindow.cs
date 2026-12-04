@@ -56,6 +56,18 @@ namespace Strata
             w.Focus();
         }
 
+        public static void ShowTab(string id)
+        {
+            int k = -1;
+            for (int i = 0; i < StrataPlug.Tabs.Count; i++) if (StrataPlug.Tabs[i].Id == id) k = i;
+            if (k < 0) return;
+            var w = Docked();
+            w.tab = 3 + k;
+            w.Show();
+            w.Focus();
+            w.Repaint();
+        }
+
         void OnEnable()
         {
             titleContent = new GUIContent("Strata", StrataIcons.Tool);
@@ -108,12 +120,13 @@ namespace Strata
             dropText = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip };
         }
 
-        void Pages()
+        void Pages(string[] extra)
         {
             var pages = new System.Collections.Generic.List<(int id, string text, Texture2D icon)>
             {
                 (0, "Terrain", StrataIcons.Level), (1, "Materials", StrataIcons.Materials),
             };
+            for (int k = 0; k < extra.Length; k++) pages.Add((3 + k, extra[k], null));
             var content = pages.Select(p => new GUIContent(" " + p.text, p.icon)).ToArray();
             int shown = tab == 2 ? -1 : Mathf.Max(0, pages.FindIndex(p => p.id == tab));
             var icons = EditorGUIUtility.GetIconSize();
@@ -137,7 +150,8 @@ namespace Strata
             GUILayout.Space(6);
             using (new EditorGUILayout.HorizontalScope())
             {
-                Pages();
+                if (tab >= 3 + StrataPlug.Tabs.Count) tab = 0;
+                Pages(StrataPlug.Tabs.Select(x => x.Label).ToArray());
                 if (IconButton(StrataIcons.Manager, "Terrain manager", tab == 2)) { tab = tab == 2 ? 0 : 2; manager.Forget(); GUI.FocusControl(null); }
                 if (IconButton(StrataIcons.Gear, "Preferences", false)) SettingsService.OpenUserPreferences(StrataPreferences.Path);
             }
@@ -150,6 +164,7 @@ namespace Strata
                 materialsLibrary = materials.library;
             }
             else if (tab == 2) manager.Draw(position.width, position.height, Run);
+            else if (tab >= 3) StrataPlug.Tabs[tab - 3].Draw(position.width, position.height);
             else TerrainTab();
             if (tab == 2 && Event.current.type == EventType.MouseMove) Repaint();
             if (tab != 2) usage.Draw();
